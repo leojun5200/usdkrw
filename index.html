@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="USD/KRW">
+<title>USD/KRW 환율 분석</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 조용하고 정확한 금융 도구 — 숫자가 주인공
+   IDEA: 은행 창구의 환율 전광판 — 깊은 녹색 판 위에 큰 숫자, 아래는 흰 종이 리포트
+   PICTURE: 3년 범위 위의 위치 막대 + 월평균/3년 평균 두 선 그래프
+   COLOUR/TYPE: 딥그린 판 #0b2a1f, 에메랄드 #19c48a, 레드/블루(고/저) · Schibsted Grotesk
+   LAYOUT: 상단 판(지표) → 그래프 카드 → 표 + 데이터 2단 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f6f5,#060d0a);--paper:light-dark(#ffffff,#0c1712);--ink:light-dark(#0f1a15,#e8f1ec);--mute:light-dark(#66746d,#8fa198);
+--line:light-dark(#e4eae7,#1a2a22);--soft:light-dark(#f1f5f3,#101e17);
+--board:#0b2a1f;--board2:#0f3527;--bInk:#eaf6f0;--bMute:#94b8a8;--em:#19c48a;--emD:light-dark(#0a9a6a,#19c48a);
+--hi:light-dark(#d33a52,#ff7a8e);--lo:light-dark(#2563d9,#78a6ff);--hiA:light-dark(#d33a5221,#ff7a8e26);--loA:light-dark(#2563d91f,#78a6ff26)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.in{max-width:1180px;margin:0 auto;padding-inline:max(4vw,16px)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.board{background:radial-gradient(120% 140% at 100% 0%,var(--board2) 0%,var(--board) 55%);color:var(--bInk);padding:22px 0 30px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.01em}
+.flag{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#ffffff14;border:1px solid #ffffff22;font-size:13px;font-weight:800;color:var(--em)}
+.chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--bMute);background:#ffffff0d;border:1px solid #ffffff1a;border-radius:99px;padding:6px 12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--em)}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:end}
+.cur .lab{font-size:14px;color:var(--bMute);font-weight:500}
+.cur .big{font-size:clamp(46px,7vw,76px);font-weight:800;line-height:1;letter-spacing:-.03em;margin:8px 0 10px}
+.cur .big small{font-size:.32em;font-weight:600;color:var(--bMute);margin-inline-start:6px;letter-spacing:0}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:99px;padding:6px 12px 6px 10px;font-size:14px;font-weight:600}
+.pill.up{background:#ff7a8e24;color:#ffb3bf}.pill.down{background:#78a6ff26;color:#b9d0ff}
+.pill b{font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #ffffff22}
+.stat{padding:14px 0 0 14px;border-inline-start:1px solid #ffffff22}
+.stat:first-child{border-inline-start:0;padding-inline-start:0}
+.stat .lab{font-size:13px;color:var(--bMute)}
+.stat .v{font-size:clamp(20px,2.3vw,26px);font-weight:800;line-height:1.2;margin-top:2px}
+.stat .v.up{color:#ffb3bf}.stat .v.down{color:#b9d0ff}
+.stat .n{white-space:pre-line;font-size:12.5px;color:var(--bMute);margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.45}
+/* 위치 막대 */
+.pos{margin-top:26px}
+.pos .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--bMute);margin-bottom:34px}
+.track{position:relative;height:10px;border-radius:99px;background:linear-gradient(90deg,#78a6ff55,#ffffff22 50%,#ff7a8e55)}
+.mk{position:absolute;top:50%;transform:translate(-50%,-50%)}
+.mk i{display:block;width:3px;height:22px;border-radius:2px;background:var(--bMute)}
+.mk.cur i{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--em);box-shadow:0 0 0 4px #19c48a33}
+.mk span{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;color:var(--bMute)}
+.mk.a span{top:18px}.mk.cur span{bottom:20px;color:var(--bInk);font-weight:700}
+.mk.a3 i{background:var(--em)}.mk.a3 span{color:#9fe8c9}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--bMute);margin-top:30px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.stats{grid-template-columns:minmax(0,1fr)}.stat{border-inline-start:0;padding-inline-start:0;border-top:1px solid #ffffff1a;padding-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.stat:first-child{border-top:0}.stats{border-top:1px solid #ffffff22}}
+</style>
+<section class="board">
+  <div class="in">
+    <div class="top">
+      <div class="brand"><span class="flag">$₩</span>USD / KRW 환율 분석</div>
+      <span class="chip"><span class="dot"></span><span id="srcChip">FRED</span></span>
+    </div>
+    <div class="hero">
+      <div class="cur">
+        <div class="lab" id="curLab">현재가 · FRED 일별 최신값</div>
+        <div class="big num" id="kCur">—</div>
+        <span class="pill" id="pill"></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="lab">1년 평균</div><div class="v num" id="k1">—</div><div class="n" id="k1N"></div></div>
+        <div class="stat"><div class="lab">3년 평균</div><div class="v num" id="k3">—</div><div class="n" id="k3N"></div></div>
+        <div class="stat"><div class="lab">현재가 − 3년 평균</div><div class="v num" id="kDiff">—</div><div class="n" id="kDiffN"></div></div>
+      </div>
+    </div>
+    <div class="pos" aria-label="최근 3년 범위에서 현재가 위치">
+      <div class="lab"><span>최근 3년 월평균 범위에서의 위치</span></div>
+      <div class="track" id="track"></div>
+      <div class="ends num"><span id="minL"></span><span id="maxL"></span></div>
+    </div>
+  </div>
+</section>
+
+<style>
+main{padding:26px 0 40px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px #0000000a,0 8px 24px -12px #0000001a}
+.chart{padding:20px clamp(14px,2.2vw,26px) 14px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between}
+h2{font-size:19px;font-weight:800;margin:0;letter-spacing:-.01em}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:transparent;color:var(--mute);font-size:14px;font-weight:600;min-height:38px;min-width:54px;padding:0 12px;border-radius:9px}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px #0000001f}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--mute);margin:12px 0 4px}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{display:inline-block;width:20px;height:3px;border-radius:2px}
+.legend i.sq{width:12px;height:12px;border-radius:3px}
+.fig{position:relative;height:clamp(300px,40vw,420px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.55;box-shadow:0 10px 28px -8px #00000040;display:none;z-index:2;min-width:160px}
+.tip b{font-size:14px}.tip .r{display:flex;justify-content:space-between;gap:14px}
+</style>
+<main>
+<div class="in">
+<section class="card chart">
+  <div class="bar">
+    <h2>월평균 환율과 3년 평균</h2>
+    <div class="seg" role="group" aria-label="기간">
+      <button data-r="36">3년</button><button data-r="60" aria-pressed="true">5년</button><button data-r="120">10년</button><button data-r="0">전체</button>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--ink)"></i>월평균 환율</span>
+    <span><i style="background:var(--emD)"></i>3년 평균 (직전 36개월)</span>
+    <span><i class="sq" style="background:var(--hiA)"></i>평균보다 높음</span>
+    <span><i class="sq" style="background:var(--loA)"></i>평균보다 낮음</span>
+    <span><i style="background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 8px)"></i>진행 중인 달</span>
+  </div>
+  <div class="fig" id="fig"><svg id="svg" role="img" aria-label="월평균 환율과 3년 이동평균 그래프"></svg><div class="tip" id="tip"></div></div>
+</section>
+
+<style>
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px;margin-top:22px;align-items:start}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.tcard{overflow:hidden}
+.tcard h2,.dcard h2{padding:18px 20px 12px}
+.tbl{max-height:470px;overflow:auto;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{padding:10px 20px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+thead th{position:sticky;top:0;background:var(--soft);font-size:12.5px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line)}
+tbody tr+tr td{border-top:1px solid var(--line)}
+tbody tr:hover td{background:var(--soft)}
+td .d{display:inline-block;min-width:76px;padding:2px 8px;border-radius:7px;font-weight:600}
+td .d.up{background:var(--hiA);color:var(--hi)}td .d.down{background:var(--loA);color:var(--lo)}
+.dcard{padding-bottom:18px}
+.dcard .body{padding:0 20px}
+.status{font-size:14px;color:var(--mute);margin:0}
+.status dt{font-size:12.5px}.status dd{margin:0 0 8px;color:var(--ink);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:11px;font-size:14.5px;font-weight:600;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.btn.pri{background:var(--board);color:#fff;border-color:var(--board)}
+label.btn{cursor:pointer;border-style:dashed}
+label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+label.btn:focus-within{outline:3px solid var(--em);outline-offset:2px}
+.drop{outline:3px dashed var(--em);outline-offset:-6px}
+.msg{font-size:13.5px;min-height:1.3em;color:var(--emD);font-weight:600}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-size:14px;font-weight:600;min-height:32px}
+ol{margin:6px 0 0;padding-inline-start:20px;font-size:13.5px;color:var(--mute)}
+.dcard a{color:var(--emD);font-weight:600}
+.hint{font-size:12.5px;color:var(--mute);margin:8px 0 0}
+.foot{font-size:12.5px;color:var(--mute);margin:16px 4px 0;line-height:1.6}
+@media(max-width:600px){table{font-size:13px}th,td{padding:9px 12px}td .d{min-width:64px}}
+</style>
+<div class="cols">
+  <section class="card tcard">
+    <h2>월별 데이터</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>월</th><th>월평균</th><th>3년 평균</th><th>차이</th><th>거래일</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </section>
+  <div>
+    <section class="card dcard" id="dropzone">
+      <h2>데이터</h2>
+      <div class="body">
+        <dl class="status" id="status"></dl>
+        <div class="acts">
+          <button class="btn pri" id="btnLive">최신 데이터 다시 불러오기</button>
+          <label class="btn">CSV 파일 선택<input type="file" id="file" accept=".csv,text/csv"></label>
+        </div>
+        <div class="msg" id="msg" role="status"></div>
+        <details>
+          <summary>자동 수집은 어떻게 되나요?</summary>
+          <ol>
+            <li>GitHub가 매일 오전 8시 17분(한국 시간)에 FRED에서 DEXKOUS를 받아 이 사이트의 <b>data/dexkous.csv</b>에 저장합니다.</li>
+            <li>앱은 열릴 때마다 그 파일을 읽어 월평균·1년·3년 평균을 계산합니다.</li>
+            <li>FRED는 일별 값을 매주 월요일(미국)에 한꺼번에 올리므로, 현재가는 보통 1~2주 전 날짜입니다.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>CSV 파일로 직접 넣기</summary>
+          <ol>
+            <li><a href="https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS&amp;cosd=2013-01-01" target="_blank" rel="noopener">DEXKOUS.csv (일별, 2013년부터)</a>를 내려받습니다.</li>
+            <li>파일을 "CSV 파일 선택"으로 고르거나 이 카드에 끌어다 놓습니다.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+    <p class="foot">모든 값은 FRED DEXKOUS 일별 환율(뉴욕 정오 기준)로 계산합니다. 월평균은 그달 거래일 값의 평균, 1년·3년 평균은 다 끝난 최근 12·36개월 월평균의 평균, 그래프의 3년 평균선은 각 월 기준 직전 36개월(해당 월 포함) 평균입니다. 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서는 뺍니다. 현재가는 가장 최근 일별 값입니다. 출처: Board of Governors of the Federal Reserve System (US), FRED.</p>
+  </div>
+</div>
+</div>
+</main>
+
+<script>
+{
+// ---- 내장 데이터: FRED DEXKOUS 일별 3,473건 (2013-01-02 ~ 2026-11-23, 2026-12-05 수집)
+// 월별 "합계:거래일수"로 압축해 담았고, 화면의 모든 평균은 이 값으로 계산합니다.
+const EMB_AGG = "2013-01:22396.93:21,2013-02:20658.86:19,2013-03:23160.29:21,2013-04:24659.75:22,2013-05:24452.88:22,2013-06:22700.17:20,2013-07:24750.66:22,2013-08:24550.72:22,2013-09:21646.23:20,2013-10:23448.86:22,2013-11:20169.71:19,2013-12:22168.33:21,2014-01:22409.66:21,2014-02:20354.82:19,2014-03:22480.31:21,2014-04:22937.97:22,2014-05:21520.52:21,2014-06:21393.63:21,2014-07:22462.75:22,2014-08:21515.55:21,2014-09:21753.72:21,2014-10:23327.39:22,2014-11:19761.71:18,2014-12:23155.07:21,2015-01:21762.60:20,2015-02:20927.75:19,2015-03:24483.81:22,2015-04:23862.76:22,2015-05:21852.73:20,2015-06:24483.43:22,2015-07:25224.03:22,2015-08:24741.02:21,2015-09:24870.93:21,2015-10:24007.18:21,2015-11:21915.97:19,2015-12:25738.82:22,2016-01:22863.04:19,2016-02:24324.57:20,2016-03:27176.18:23,2016-04:24061.73:21,2016-05:24649.60:21,2016-06:25634.45:22,2016-07:22817.30:20,2016-08:25530.42:23,2016-09:23275.64:21,2016-10:22563.32:20,2016-11:23254.16:20,2016-12:24844.47:21,2017-01:22403.04:19,2017-02:21669.26:19,2017-03:26078.82:23,2017-04:22683.51:20,2017-05:24752.99:22,2017-06:24878.62:22,2017-07:22634.92:20,2017-08:25996.21:23,2017-09:22631.98:20,2017-10:23748.56:21,2017-11:21995.89:20,2017-12:21658.04:20,2018-01:22378.46:21,2018-02:20491.02:19,2018-03:23538.72:22,2018-04:22428.95:21,2018-05:23686.51:22,2018-06:22981.46:21,2018-07:23566.26:21,2018-08:25769.82:23,2018-09:21276.58:19,2018-10:24895.53:22,2018-11:22506.90:20,2018-12:20203.64:18,2019-01:22406.60:20,2019-02:20193.00:18,2019-03:23763.61:21,2019-04:25127.63:22,2019-05:26024.96:22,2019-06:23475.69:20,2019-07:25899.16:22,2019-08:26628.32:22,2019-09:23882.29:20,2019-10:26035.84:22,2019-11:22178.68:19,2019-12:24668.81:21,2020-01:24516.71:21,2020-02:22711.38:19,2020-03:26800.28:22,2020-04:26908.88:22,2020-05:24562.68:20,2020-06:26552.81:22,2020-07:26369.61:22,2020-08:24923.98:21,2020-09:24714.10:21,2020-10:24019.13:21,2020-11:20089.76:18,2020-12:22969.54:21,2021-01:19768.26:18,2021-02:21124.46:19,2021-03:25995.85:23,2021-04:24592.82:22,2021-05:22473.13:20,2021-06:24697.36:22,2021-07:24074.29:21,2021-08:25541.88:22,2021-09:24629.20:21,2021-10:23637.80:20,2021-11:23681.20:20,2021-12:24861.63:21,2022-01:23920.69:20,2022-02:22783.33:19,2022-03:28079.34:23,2022-04:25938.22:21,2022-05:26644.97:21,2022-06:26825.52:21,2022-07:26160.59:20,2022-08:30346.48:23,2022-09:29323.83:21,2022-10:28521.30:20,2022-11:27235.80:20,2022-12:27164.82:21,2023-01:24861.41:20,2023-02:24232.99:19,2023-03:30038.37:23,2023-04:26441.14:20,2023-05:29204.56:22,2023-06:27242.28:21,2023-07:25645.67:20,2023-08:30400.39:23,2023-09:26684.74:20,2023-10:28381.65:21,2023-11:26163.08:20,2023-12:26087.89:20,2024-01:27844.15:21,2024-02:26626.69:20,2024-03:27965.18:21,2024-04:30092.82:22,2024-05:30023.93:22,2024-06:26202.00:19,2024-07:30405.04:22,2024-08:29731.76:22,2024-09:26613.97:20,2024-10:29972.12:22,2024-11:26505.38:19,2024-12:30239.93:21,2025-01:30496.03:21,2025-02:27451.07:19,2025-03:30625.25:21,2025-04:31675.11:22,2025-05:29220.19:21,2025-06:27293.55:20,2025-07:30344.51:22,2025-08:29168.98:21,2025-09:29251.01:21,2025-10:31307.75:22,2025-11:26277.82:18,2025-12:32237.81:22,2026-01:29109.92:20,2026-02:27498.43:19,2026-03:32791.39:22,2026-04:32643.55:22,2026-05:29767.92:20,2026-06:32118.70:21,2026-07:32692.29:22,2026-08:29467.59:21,2026-09:28543.39:21,2026-10:28084.57:21,2026-11:20126.51:15";
+const EMB_TAIL = "261102:1344.51,261103:1344.72,261104:1341.6,261105:1352.95,261106:1361.89,261109:1344.55,261110:1343.78,261112:1335.4,261113:1336.58,261116:1335.53,261117:1334.71,261118:1332.32,261119:1332.44,261120:1342.41,261123:1343.12";
+const DISPLAY_FROM = '2016-01';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v,d=2) => v==null||isNaN(v) ? '—' : v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgn = (v,d=2) => (v>0?'+':v<0?'−':'±') + fmt(Math.abs(v),d);
+const ymL = ym => ym.replace('-','.');
+const dL = d => d.replace(/-/g,'.');
+const avg = a => a.reduce((s,x)=>s+x,0)/a.length;
+
+// 상태: agg = 월별 {ym,sum,n}, last = 일별 최신 {d,v}, full = 전체 일별(있으면)
+let agg = EMB_AGG.split(',').map(s=>{const [ym,sum,n]=s.split(':'); return {ym,sum:+sum,n:+n};});
+let tail = EMB_TAIL.split(',').map(s=>{const [d,v]=s.split(':'); return {d:'20'+d.slice(0,2)+'-'+d.slice(2,4)+'-'+d.slice(4),v:+v};});
+let source = '앱에 내장된 데이터 (2026.12.05 기준)';
+let dayCount = 3473;
+let range = 60;
+
+function fromDaily(rows){
+  const m = new Map();
+  for(const r of rows){ const k=r.d.slice(0,7); const o=m.get(k)||{ym:k,sum:0,n:0}; o.sum+=r.v; o.n++; m.set(k,o); }
+  agg = [...m.values()].sort((a,b)=>a.ym<b.ym?-1:1);
+  tail = rows.slice(-15); dayCount = rows.length;
+}
+try{
+  const s = JSON.parse(localStorage.getItem('usdkrw-dexkous')||'null');
+  if(s && Array.isArray(s.daily) && s.daily.length>800){ fromDaily(s.daily); source = s.source||'저장된 데이터'; }
+}catch(e){}
+function save(daily){ try{ localStorage.setItem('usdkrw-dexkous', JSON.stringify({daily,source})); }catch(e){} }
+
+// 마지막 영업일(월~금) 계산 → 최신 월이 아직 다 안 찼으면 '진행 중'
+function lastWeekday(ym){ const [y,m]=ym.split('-').map(Number); const d=new Date(y,m,0); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1); return d.getDate(); }
+
+function model(){
+  const cur = tail[tail.length-1];
+  const months = agg.map(a=>({ym:a.ym, v:a.sum/a.n, n:a.n}));
+  const lastM = months[months.length-1];
+  const partial = cur && cur.d.slice(0,7)===lastM.ym && +cur.d.slice(8) < lastWeekday(lastM.ym);
+  const done = partial ? months.slice(0,-1) : months;
+  done.forEach((r,i)=>{ r.ma = i>=35 ? avg(done.slice(i-35,i+1).map(x=>x.v)) : null; });
+  const rows = done.filter(r=>r.ma!=null && r.ym>=DISPLAY_FROM);
+  if(partial) rows.push({...lastM, ma:null, partial:true, upto:cur.d});
+  const a1 = avg(done.slice(-12).map(x=>x.v)), a3 = avg(done.slice(-36).map(x=>x.v));
+  return {cur, done, rows, a1, a3, partial, last12:done.slice(-12), last36:done.slice(-36)};
+}
+
+function render(){
+  const M = model(), {cur,a1,a3} = M, cv = cur.v;
+  const d1 = cv-a1, d3 = cv-a3, p3 = (cv/a3-1)*100;
+  $('curLab').textContent = `현재가 · DEXKOUS 최신값 · ${dL(cur.d)}`;
+  $('kCur').innerHTML = fmt(cv) + '<small>원</small>';
+  const pill = $('pill'); pill.className = 'pill ' + (d3>=0?'up':'down');
+  pill.innerHTML = `<b class="num">${d3>=0?'▲':'▼'} ${esc(sgn(p3))}%</b> 3년 평균 대비 ${d3>=0?'높음':'낮음'}`;
+  $('k1').textContent = fmt(a1);
+  $('k1N').textContent = `${ymL(M.last12[0].ym)}–${ymL(M.last12[11].ym)}\n현재가 대비 ${sgn(d1)}원`;
+  $('k3').textContent = fmt(a3);
+  $('k3N').textContent = `${ymL(M.last36[0].ym)}–${ymL(M.last36[35].ym)}`;
+  const kd = $('kDiff'); kd.textContent = sgn(d3) + '원'; kd.className = 'v num ' + (d3>=0?'up':'down');
+  $('kDiffN').textContent = `${sgn(p3)}%\n${d3>=0?'원화 약세 구간':'원화 강세 구간'}`;
+
+  const vs = M.last36.map(x=>x.v), mn0=Math.min(...vs), mx0=Math.max(...vs);
+  const mn = Math.min(mn0,cv), mx = Math.max(mx0,cv);
+  const pct = v => ((v-mn)/(mx-mn||1)*100).toFixed(2)+'%';
+  $('track').innerHTML =
+    `<div class="mk a" style="left:${pct(a1)}"><i></i><span>1년 ${fmt(a1,0)}</span></div>`+
+    `<div class="mk a a3" style="left:${pct(a3)}"><i></i><span>3년 ${fmt(a3,0)}</span></div>`+
+    `<div class="mk cur" style="left:${pct(cv)}"><i></i><span>현재 ${fmt(cv,0)}</span></div>`;
+  $('minL').textContent = `최저 ${fmt(mn0,0)} (${ymL(M.last36[vs.indexOf(mn0)].ym)})`;
+  $('maxL').textContent = `최고 ${fmt(mx0,0)} (${ymL(M.last36[vs.indexOf(mx0)].ym)})`;
+
+  $('tbody').innerHTML = M.rows.slice().reverse().map(r=>{
+    const df = r.ma==null ? null : r.v - r.ma;
+    const lab = r.partial ? `${esc(ymL(r.ym))} <small style="color:var(--mute)">(${esc(r.upto.slice(5).replace('-','/'))}까지)</small>` : esc(ymL(r.ym));
+    return `<tr><td class="num">${lab}</td><td class="num">${fmt(r.v)}</td><td class="num">${fmt(r.ma)}</td><td class="num">${df==null?'—':`<span class="d ${df>0?'up':'down'}">${sgn(df)}</span>`}</td><td class="num" style="color:var(--mute)">${r.n}</td></tr>`;
+  }).join('');
+
+  $('srcChip').textContent = `FRED DEXKOUS · 최신 ${dL(cur.d)}`;
+  $('status').innerHTML =
+    `<dt>사용 중인 데이터</dt><dd>${esc(source)}</dd>`+
+    `<dt>일별 데이터 (DEXKOUS)</dt><dd class="num">${esc(ymL(agg[0].ym))} – ${esc(dL(cur.d))} · ${dayCount.toLocaleString('ko-KR')}일</dd>`+
+    `<dt>화면 표시</dt><dd class="num">${esc(ymL(M.rows[0].ym))}부터 ${M.rows.length}개월${M.partial?' (마지막 달은 진행 중)':''}</dd>`;
+  draw();
+}
+
+// ---- 그래프 ----
+const svg = $('svg'), tip = $('tip'), fig = $('fig');
+let geo = null;
+function niceStep(raw){ const p=Math.pow(10,Math.floor(Math.log10(raw))); const f=raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p; }
+function draw(){
+  const W = svg.clientWidth, H = svg.clientHeight; if(!W||!H) return;
+  const M = model();
+  const data = range ? M.rows.slice(-range) : M.rows;
+  const narrow = W < 520;
+  const m = {l: narrow?40:52, r: narrow?80:138, t: 14, b: 30};
+  const iw = W-m.l-m.r, ih = H-m.t-m.b;
+  const cv = M.cur.v, a3v = M.a3;
+  const vals = data.flatMap(r=>r.ma==null?[r.v]:[r.v,r.ma]).concat([cv]);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad=(hi-lo)*0.06||10; lo-=pad; hi+=pad;
+  const step = niceStep((hi-lo)/(narrow?4:5));
+  lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step;
+  const x = i => m.l + (data.length<2?iw/2: i*iw/(data.length-1));
+  const y = v => m.t + (hi-v)/(hi-lo)*ih;
+  let g = '';
+  for(let v=lo; v<=hi+1e-9; v+=step){
+    g += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>`;
+    g += `<text x="${m.l-10}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(v,0)}</text>`;
+  }
+  const yrs = data.filter(r=>r.ym.endsWith('-01')).length, every = yrs>8 ? 2 : 1;
+  data.forEach((r,i)=>{ const [yy,mm]=r.ym.split('-');
+    if(mm==='01' && (+yy % every===0)) g+=`<text x="${x(i)}" y="${H-m.b+20}" text-anchor="middle" font-size="12" fill="var(--mute)">${narrow?"'"+yy.slice(2):yy}</text>`; });
+  for(let i=1;i<data.length;i++){
+    const a=data[i-1], b=data[i]; if(a.ma==null||b.ma==null) continue;
+    const da=a.v-a.ma, db=b.v-b.ma;
+    if(da*db>=0){
+      g+=`<polygon points="${x(i-1)},${y(a.v)} ${x(i)},${y(b.v)} ${x(i)},${y(b.ma)} ${x(i-1)},${y(a.ma)}" fill="${(da+db)>=0?'var(--hiA)':'var(--loA)'}"/>`;
+    } else {
+      const t = da/(da-db), xc = x(i-1)+t*(x(i)-x(i-1)), yc = y(a.v + t*(b.v-a.v));
+      g+=`<polygon points="${x(i-1)},${y(a.v)} ${xc},${yc} ${x(i-1)},${y(a.ma)}" fill="${da>0?'var(--hiA)':'var(--loA)'}"/>`;
+      g+=`<polygon points="${xc},${yc} ${x(i)},${y(b.v)} ${x(i)},${y(b.ma)}" fill="${db>0?'var(--hiA)':'var(--loA)'}"/>`;
+    }
+  }
+  const path = (key, rows) => { let d='', on=false; rows.forEach((r,i)=>{ const v=r[key]; if(v==null){on=false;return;} d+=(on?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1); on=true; }); return d; };
+  const solid = data.map(r=>r.partial?{...r,v:null}:r);
+  g += `<path d="${path('ma',data)}" fill="none" stroke="var(--emD)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  g += `<path d="${path('v',solid)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const n = data.length, L = data[n-1];
+  if(L && L.partial && n>1){
+    g += `<path d="M${x(n-2)},${y(data[n-2].v)}L${x(n-1)},${y(L.v)}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 4"/>`;
+    g += `<circle cx="${x(n-1)}" cy="${y(L.v)}" r="4" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>`;
+  } else if(L){ g += `<circle cx="${x(n-1)}" cy="${y(L.v)}" r="4" fill="var(--ink)"/>`; }
+  const lastMA = [...data].reverse().find(r=>r.ma!=null);
+  if(lastMA) g += `<circle cx="${x(data.indexOf(lastMA))}" cy="${y(lastMA.ma)}" r="4" fill="var(--emD)"/>`;
+  // 오른쪽 끝: 현재가 vs 3년 평균 차이(%)
+  if(L){
+    const pc = (cv/a3v-1)*100, col = pc>=0 ? 'var(--hi)' : 'var(--lo)';
+    const xe = x(n-1), yc = y(cv), ya = y(a3v);
+    let xb = xe + 14;
+    if(!narrow){
+      let yv = yc, ym = ya;
+      if(Math.abs(yv-ym)<18){ const mid=(yv+ym)/2; if(yv<ym){yv=mid-9;ym=mid+9;}else{yv=mid+9;ym=mid-9;} }
+      g += `<text x="${xe+10}" y="${ym+4}" font-size="12.5" font-weight="700" fill="var(--emD)">${fmt(a3v,0)}</text>`;
+      g += `<text x="${xe+10}" y="${yv+4}" font-size="12.5" font-weight="700" fill="var(--ink)">${fmt(cv,0)}</text>`;
+      xb = xe + 56;
+    }
+    g += `<path d="M${xb-5},${ya}H${xb}V${yc}H${xb-5}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+    const ym2 = (yc+ya)/2, bw = narrow?58:66, bh = narrow?40:44;
+    g += `<rect x="${xb+6}" y="${ym2-bh/2}" width="${bw}" height="${bh}" rx="9" fill="var(--paper)" stroke="${col}" stroke-width="1.5"/>`;
+    g += `<text x="${xb+6+bw/2}" y="${ym2-3}" text-anchor="middle" font-size="${narrow?13:14.5}" font-weight="800" fill="${col}">${pc>=0?'+':'−'}${fmt(Math.abs(pc))}%</text>`;
+    g += `<text x="${xb+6+bw/2}" y="${ym2+(narrow?12:14)}" text-anchor="middle" font-size="${narrow?10.5:11}" fill="var(--mute)">현재 vs 3년</text>`;
+  }
+  g += `<g id="hov" style="display:none"><line id="hl" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3"/><circle id="hc1" r="5" fill="var(--ink)" stroke="var(--paper)" stroke-width="2"/><circle id="hc2" r="5" fill="var(--emD)" stroke="var(--paper)" stroke-width="2"/></g>`;
+  svg.innerHTML = g;
+  geo = {data,x,y,m,W};
+}
+function hover(ev){
+  if(!geo) return;
+  const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
+  const {data,x,y,m,W} = geo; if(px<m.l-10||px>W-m.r+10){ leave(); return; }
+  let i = Math.round((px-m.l)/((W-m.l-m.r)/Math.max(1,data.length-1))); i=Math.max(0,Math.min(data.length-1,i));
+  const d = data[i]; svg.querySelector('#hov').style.display='';
+  const hl=svg.querySelector('#hl'); hl.setAttribute('x1',x(i)); hl.setAttribute('x2',x(i));
+  const c1=svg.querySelector('#hc1'); c1.setAttribute('cx',x(i)); c1.setAttribute('cy',y(d.v));
+  const c2=svg.querySelector('#hc2'); if(d.ma==null){c2.style.display='none';} else {c2.style.display='';c2.setAttribute('cx',x(i)); c2.setAttribute('cy',y(d.ma));}
+  const df = d.ma==null?null:d.v-d.ma;
+  tip.innerHTML = `<b>${esc(ymL(d.ym))}${d.partial?` <small style="font-weight:400;color:var(--mute)">(${esc(d.upto.slice(5).replace('-','/'))}까지, 진행 중)</small>`:''}</b>`+
+    `<div class="r"><span>월평균</span><span class="num">${fmt(d.v)}</span></div>`+
+    `<div class="r"><span>3년 평균</span><span class="num">${fmt(d.ma)}</span></div>`+
+    (df==null?'':`<div class="r"><span>차이</span><span class="num" style="color:var(${df>0?'--hi':'--lo'});font-weight:700">${sgn(df)}</span></div>`)+
+    `<div class="r"><span>거래일</span><span class="num">${d.n}일</span></div>`;
+  tip.style.display='block';
+  const tw = tip.offsetWidth; let left = x(i)+16; if(left+tw > fig.clientWidth) left = x(i)-tw-16;
+  tip.style.left = Math.max(0,left)+'px'; tip.style.top = Math.max(0, Math.min(y(d.v)-40, fig.clientHeight-tip.offsetHeight))+'px';
+}
+function leave(){ tip.style.display='none'; const h=svg.querySelector('#hov'); if(h) h.style.display='none'; }
+svg.addEventListener('pointermove', hover); svg.addEventListener('pointerdown', hover); svg.addEventListener('pointerleave', leave);
+const ro = new ResizeObserver(draw); ro.observe(svg);
+
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed', o===b));
+  range = +b.dataset.r; leave(); draw();
+}));
+
+// ---- CSV 읽기 (따옴표·천단위 쉼표·여러 날짜 형식 허용) ----
+function splitCSV(line){
+  const out=[]; let cur='', q=false;
+  for(let i=0;i<line.length;i++){ const c=line[i];
+    if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+    else if(c==='"') q=true; else if(c===','){ out.push(cur); cur=''; } else cur+=c; }
+  out.push(cur); return out.map(x=>x.trim());
+}
+function toISO(s){
+  let m;
+  if(m=s.match(/^(\d{4})[-./]\s*(\d{1,2})[-./]\s*(\d{1,2})\.?$/)) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  if(m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)) return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+  return null;
+}
+function parseCSV(text){
+  const lines = text.replace(/^﻿/,'').trim().split(/\r?\n/); if(lines.length<2) return null;
+  const head = splitCSV(lines[0]).join(',').toUpperCase();
+  const rows=[];
+  for(const ln of lines){ const [d,v]=splitCSV(ln); const iso=toISO(d||''); const n=parseFloat((v||'').replace(/,/g,''));
+    if(iso && isFinite(n) && n>0) rows.push({d:iso,v:n}); }
+  rows.sort((a,b)=>a.d<b.d?-1:1);
+  return {ok: head.includes('DEXKOUS') || rows.length>0, rows};
+}
+function useDaily(p, label){
+  if(!p || !p.ok) return '날짜,환율 형식의 DEXKOUS 데이터가 아닙니다';
+  if(p.rows.length<800) return `일별 데이터가 너무 적습니다 (${p.rows.length}일, 3년 이상 필요)`;
+  fromDaily(p.rows); source = label; save(p.rows); render(); return null;
+}
+async function handleFiles(files){
+  const f = files[0]; const e = useDaily(parseCSV(await f.text()), `업로드한 CSV (${f.name})`);
+  $('msg').textContent = e ? f.name+': '+e : `불러옴: ${dayCount.toLocaleString('ko-KR')}일치 DEXKOUS`;
+}
+$('file').addEventListener('change', e=>{ if(e.target.files.length) handleFiles([...e.target.files]); e.target.value=''; });
+const dz=$('dropzone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drop');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drop'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drop'); if(e.dataTransfer.files.length) handleFiles([...e.dataTransfer.files]);});
+
+// ---- 자동 수집 데이터 (같은 사이트의 data/dexkous.csv) ----
+async function live(quiet){
+  if(location.protocol==='file:'){ if(!quiet) $('msg').textContent = 'PC 파일로 열었을 때는 자동 수집 데이터를 읽을 수 없습니다. GitHub Pages 주소로 열어 주세요.'; return; }
+  if(!quiet) $('msg').textContent = '불러오는 중…';
+  try{
+    const r = await fetch('data/dexkous.csv?t=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status===404 ? '아직 수집된 파일이 없습니다 (Actions에서 처음 한 번 실행해 주세요)' : 'HTTP ' + r.status);
+    let when = '';
+    try{ const m = await (await fetch('data/meta.json?t=' + Date.now(), {cache:'no-store'})).json();
+      if(m && m.updated) when = ' · 수집 ' + new Date(m.updated).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'}); }catch(e){}
+    const e = useDaily(parseCSV(await r.text()), 'GitHub 자동 수집' + when);
+    if(e) throw new Error(e);
+    $('msg').textContent = quiet ? '' : `업데이트 완료 · 최신 ${dL(tail[tail.length-1].d)}`;
+  }catch(err){
+    $('msg').textContent = '자동 수집 데이터를 불러오지 못했습니다: ' + err.message;
+  }
+}
+$('btnLive').addEventListener('click', ()=>live(false));
+if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+
+render();
+live(true);
+}
+</script>
+</body>
+</html>
