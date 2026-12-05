@@ -1,0 +1,70 @@
+# 매일 FRED DEXKOUS(원/달러 일별 환율)를 받아 data/ 에 저장하고 GitHub Pages로 배포합니다.
+name: FRED 환율 수집·배포
+
+on:
+  schedule:
+    - cron: '17 23 * * *'   # 매일 23:17 UTC = 한국 시간 오전 8시 17분
+  workflow_dispatch:         # Actions 탭에서 [Run workflow]로 바로 실행
+  push:
+    branches: [main]         # 앱 파일을 고치면 바로 다시 배포
+
+permissions:
+  contents: write   # data/ 커밋
+  pages: write      # Pages 배포
+  id-token: write
+
+concurrency:
+  group: fred-pages
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: FRED에서 DEXKOUS 받기
+        id: dl
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          curl -fsSL --retry 3 --retry-delay 15 -A "usdkrw-app/1.0 (GitHub Actions)" \
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS&cosd=2013-01-01" \
+            -o /tmp/dexkous.csv
+
+          # 내용 확인: 머리글에 DEXKOUS, 유효한 값 800개 이상
+          head -1 /tmp/dexkous.csv | grep -qi 'DEXKOUS' || { echo "::error::머리글이 예상과 다릅니다"; exit 1; }
+          rows=$(awk -F, 'NR>1 && $2!="" && $2!="." {n++} END{print n+0}' /tmp/dexkous.csv)
+          last=$(awk -F, 'NR>1 && $2!="" && $2!="." {d=$1} END{print d}' /tmp/dexkous.csv)
+          [ "$rows" -ge 800 ] || { echo "::error::값이 너무 적습니다 ($rows)"; exit 1; }
+          echo "유효한 값 ${rows}개, 최신 ${last}"
+
+          if [ -f data/dexkous.csv ] && cmp -s /tmp/dexkous.csv data/dexkous.csv; then
+            echo "변경 없음"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            mv /tmp/dexkous.csv data/dexkous.csv
+            printf '{"updated":"%s","rows":%s,"last":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rows" "$last" > data/meta.json
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 바뀐 데이터 커밋
+        if: steps.dl.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/dexkous.csv data/meta.json
+          git commit -m "data: DEXKOUS 갱신 $(date -u +%F)"
+          git push
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
