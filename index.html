@@ -80,7 +80,7 @@ button{font:inherit;cursor:pointer}
     </div>
     <div class="hero">
       <div class="cur">
-        <div class="lab" id="curLab">현재가 · FRED 일별 최신값</div>
+        <div class="lab" id="curLab">현재가 · 한국은행 매매기준율</div>
         <div class="big num" id="kCur">—</div>
         <span class="pill" id="pill"></span>
       </div>
@@ -190,9 +190,9 @@ ol{margin:6px 0 0;padding-inline-start:20px;font-size:13.5px;color:var(--mute)}
         <details>
           <summary>자동 수집은 어떻게 되나요?</summary>
           <ol>
-            <li>GitHub가 매일 오전 8시 17분(한국 시간)에 FRED에서 DEXKOUS를 받아 이 사이트의 <b>data/dexkous.csv</b>에 저장합니다.</li>
-            <li>앱은 열릴 때마다 그 파일을 읽어 월평균·1년·3년 평균을 계산합니다.</li>
-            <li>FRED는 일별 값을 매주 월요일(미국)에 한꺼번에 올리므로, 현재가는 보통 1~2주 전 날짜입니다.</li>
+            <li>GitHub가 하루 세 번(한국 시간 8:17, 12:17, 17:17) <b>한국은행 ECOS</b>에서 최신 매매기준율을, <b>FRED</b>에서 DEXKOUS 일별 환율을 받아 이 사이트에 저장합니다.</li>
+            <li>현재가는 한국은행 값(최근 영업일), 월평균·1년·3년 평균은 FRED 값으로 계산합니다.</li>
+            <li>두 출처는 기준이 조금 다릅니다(서울 매매기준율 vs 뉴욕 정오 환율). 같은 날에도 몇 원 차이가 날 수 있습니다.</li>
           </ol>
         </details>
         <details>
@@ -204,7 +204,7 @@ ol{margin:6px 0 0;padding-inline-start:20px;font-size:13.5px;color:var(--mute)}
         </details>
       </div>
     </section>
-    <p class="foot">모든 값은 FRED DEXKOUS 일별 환율(뉴욕 정오 기준)로 계산합니다. 월평균은 그달 거래일 값의 평균, 1년·3년 평균은 다 끝난 최근 12·36개월 월평균의 평균, 그래프의 3년 평균선은 각 월 기준 직전 36개월(해당 월 포함) 평균입니다. 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서는 뺍니다. 현재가는 가장 최근 일별 값입니다. 출처: Board of Governors of the Federal Reserve System (US), FRED.</p>
+    <p class="foot">평균과 그래프는 FRED DEXKOUS 일별 환율(뉴욕 정오 기준)로 계산합니다. 월평균은 그달 거래일 값의 평균, 1년·3년 평균은 다 끝난 최근 12·36개월 월평균의 평균, 그래프의 3년 평균선은 각 월 기준 직전 36개월(해당 월 포함) 평균입니다. 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서는 뺍니다. 현재가는 한국은행 ECOS 원/미국달러 매매기준율(최근 영업일)입니다. 출처: 한국은행 경제통계시스템(ECOS), Board of Governors of the Federal Reserve System (US), FRED.</p>
   </div>
 </div>
 </div>
@@ -230,6 +230,9 @@ const avg = a => a.reduce((s,x)=>s+x,0)/a.length;
 let agg = EMB_AGG.split(',').map(s=>{const [ym,sum,n]=s.split(':'); return {ym,sum:+sum,n:+n};});
 let tail = EMB_TAIL.split(',').map(s=>{const [d,v]=s.split(':'); return {d:'20'+d.slice(0,2)+'-'+d.slice(2,4)+'-'+d.slice(4),v:+v};});
 let source = '앱에 내장된 데이터 (2026.12.05 기준)';
+// 현재가: 한국은행 ECOS 원/미국달러 매매기준율 (최근 영업일)
+let spot = {d:'2026-12-04', v:1321.0};
+try{ const sp = JSON.parse(localStorage.getItem('usdkrw-spot')||'null'); if(sp && sp.d && isFinite(sp.v) && sp.d >= spot.d) spot = sp; }catch(e){}
 let dayCount = 3473;
 let range = 60;
 
@@ -262,9 +265,9 @@ function model(){
 }
 
 function render(){
-  const M = model(), {cur,a1,a3} = M, cv = cur.v;
+  const M = model(), {cur,a1,a3} = M, cv = spot.v;
   const d1 = cv-a1, d3 = cv-a3, p3 = (cv/a3-1)*100;
-  $('curLab').textContent = `현재가 · DEXKOUS 최신값 · ${dL(cur.d)}`;
+  $('curLab').textContent = `현재가 · 한국은행 매매기준율 · ${dL(spot.d)}`;
   $('kCur').innerHTML = fmt(cv) + '<small>원</small>';
   const pill = $('pill'); pill.className = 'pill ' + (d3>=0?'up':'down');
   pill.innerHTML = `<b class="num">${d3>=0?'▲':'▼'} ${esc(sgn(p3))}%</b> 3년 평균 대비 ${d3>=0?'높음':'낮음'}`;
@@ -291,9 +294,10 @@ function render(){
     return `<tr><td class="num">${lab}</td><td class="num">${fmt(r.v)}</td><td class="num">${fmt(r.ma)}</td><td class="num">${df==null?'—':`<span class="d ${df>0?'up':'down'}">${sgn(df)}</span>`}</td><td class="num" style="color:var(--mute)">${r.n}</td></tr>`;
   }).join('');
 
-  $('srcChip').textContent = `FRED DEXKOUS · 최신 ${dL(cur.d)}`;
+  $('srcChip').textContent = `현재가 한국은행 ${dL(spot.d)} · 평균 FRED ${dL(cur.d)}`;
   $('status').innerHTML =
-    `<dt>사용 중인 데이터</dt><dd>${esc(source)}</dd>`+
+    `<dt>현재가 (한국은행 ECOS)</dt><dd class="num">${fmt(spot.v)}원 · ${esc(dL(spot.d))} 매매기준율</dd>`+
+    `<dt>평균 계산 데이터</dt><dd>${esc(source)}</dd>`+
     `<dt>일별 데이터 (DEXKOUS)</dt><dd class="num">${esc(ymL(agg[0].ym))} – ${esc(dL(cur.d))} · ${dayCount.toLocaleString('ko-KR')}일</dd>`+
     `<dt>화면 표시</dt><dd class="num">${esc(ymL(M.rows[0].ym))}부터 ${M.rows.length}개월${M.partial?' (마지막 달은 진행 중)':''}</dd>`;
   draw();
@@ -310,7 +314,7 @@ function draw(){
   const narrow = W < 520;
   const m = {l: narrow?40:52, r: narrow?80:138, t: 14, b: 30};
   const iw = W-m.l-m.r, ih = H-m.t-m.b;
-  const cv = M.cur.v, a3v = M.a3;
+  const cv = spot.v, a3v = M.a3;
   const vals = data.flatMap(r=>r.ma==null?[r.v]:[r.v,r.ma]).concat([cv]);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad=(hi-lo)*0.06||10; lo-=pad; hi+=pad;
   const step = niceStep((hi-lo)/(narrow?4:5));
@@ -453,9 +457,11 @@ async function live(quiet){
     let when = '';
     try{ const m = await (await fetch('data/meta.json?t=' + Date.now(), {cache:'no-store'})).json();
       if(m && m.updated) when = ' · 수집 ' + new Date(m.updated).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'}); }catch(e){}
+    try{ const ec = await (await fetch('data/ecos.json?t=' + Date.now(), {cache:'no-store'})).json();
+      if(ec && /^\d{4}-\d{2}-\d{2}$/.test(ec.date) && isFinite(ec.value) && ec.value>0){ spot = {d:ec.date, v:+ec.value}; try{ localStorage.setItem('usdkrw-spot', JSON.stringify(spot)); }catch(e){} } }catch(e){}
     const e = useDaily(parseCSV(await r.text()), 'GitHub 자동 수집' + when);
     if(e) throw new Error(e);
-    $('msg').textContent = quiet ? '' : `업데이트 완료 · 최신 ${dL(tail[tail.length-1].d)}`;
+    $('msg').textContent = quiet ? '' : `업데이트 완료 · 현재가 ${dL(spot.d)}, 평균 데이터 ${dL(tail[tail.length-1].d)}`;
   }catch(err){
     $('msg').textContent = '자동 수집 데이터를 불러오지 못했습니다: ' + err.message;
   }

@@ -3,7 +3,9 @@ name: FRED 환율 수집·배포
 
 on:
   schedule:
-    - cron: '17 23 * * *'   # 매일 23:17 UTC = 한국 시간 오전 8시 17분
+    - cron: '17 23 * * *'   # 한국 시간 08:17
+    - cron: '17 3 * * *'    # 한국 시간 12:17
+    - cron: '17 8 * * *'    # 한국 시간 17:17
   workflow_dispatch:         # Actions 탭에서 [Run workflow]로 바로 실행
   push:
     branches: [main]         # 앱 파일을 고치면 바로 다시 배포
@@ -53,13 +55,50 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: 한국은행 ECOS 최신 매매기준율 받기
+        continue-on-error: true   # 실패해도 FRED 갱신·배포는 계속
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: |
+          set -euo pipefail
+          KEY="${ECOS_API_KEY:-sample}"     # 키가 없으면 ECOS 체험용 sample 키(최대 10건) 사용
+          START=$(TZ=Asia/Seoul date -d '10 days ago' +%Y%m%d)
+          END=$(TZ=Asia/Seoul date +%Y%m%d)
+          curl -fsSL --retry 3 --retry-delay 10 \
+            "https://ecos.bok.or.kr/api/StatisticSearch/${KEY}/json/kr/1/10/731Y001/D/${START}/${END}/0000001" \
+            -o /tmp/ecos.json
+          python3 - <<'PY'
+          import json, datetime
+          d = json.load(open('/tmp/ecos.json'))
+          rows = [r for r in d.get('StatisticSearch', {}).get('row', []) if r.get('DATA_VALUE') not in (None, '')]
+          if not rows:
+              raise SystemExit('ECOS 응답에 값이 없습니다: ' + json.dumps(d, ensure_ascii=False)[:300])
+          r = max(rows, key=lambda x: x['TIME'])
+          t = r['TIME']
+          out = {
+              'date': f'{t[:4]}-{t[4:6]}-{t[6:8]}',
+              'value': float(r['DATA_VALUE']),
+              'source': '한국은행 ECOS 731Y001 원/미국달러(매매기준율)',
+          }
+          try:
+              old = json.load(open('data/ecos.json'))
+          except Exception:
+              old = {}
+          if {k: old.get(k) for k in ('date', 'value')} != {k: out[k] for k in ('date', 'value')}:
+              out['fetched'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+              json.dump(out, open('data/ecos.json', 'w'), ensure_ascii=False)
+              print('갱신:', out)
+          else:
+              print('변경 없음:', out['date'], out['value'])
+          PY
+
       - name: 바뀐 데이터 커밋
-        if: steps.dl.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dexkous.csv data/meta.json
-          git commit -m "data: DEXKOUS 갱신 $(date -u +%F)"
+          git add data/
+          if git diff --cached --quiet; then echo "커밋할 변경 없음"; exit 0; fi
+          git commit -m "data: 환율 갱신 $(TZ=Asia/Seoul date +%F\ %H:%M)"
           # 그사이 main이 바뀌었으면 최신으로 맞춘 뒤 올림 (데이터는 이번에 받은 것을 우선)
           git push || { git pull --rebase -X theirs origin main && git push; }
 
