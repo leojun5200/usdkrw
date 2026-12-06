@@ -87,7 +87,7 @@ button{font:inherit;cursor:pointer}
       <div class="stats">
         <div class="stat"><div class="lab">1년 평균</div><div class="v num" id="k1">—</div><div class="n" id="k1N"></div></div>
         <div class="stat"><div class="lab">3년 평균</div><div class="v num" id="k3">—</div><div class="n" id="k3N"></div></div>
-        <div class="stat"><div class="lab">현재가 − 3년 평균</div><div class="v num" id="kDiff">—</div><div class="n" id="kDiffN"></div></div>
+        <div class="stat"><div class="lab">FRED 최신값 − 3년 평균</div><div class="v num" id="kDiff">—</div><div class="n" id="kDiffN"></div></div>
       </div>
     </div>
     <div class="pos" aria-label="최근 3년 범위에서 현재가 위치">
@@ -191,7 +191,7 @@ ol{margin:6px 0 0;padding-inline-start:20px;font-size:13.5px;color:var(--mute)}
           <summary>자동 수집은 어떻게 되나요?</summary>
           <ol>
             <li>GitHub가 하루 세 번(한국 시간 8:17, 12:17, 17:17) <b>한국은행 ECOS</b>에서 최신 매매기준율을, <b>FRED</b>에서 DEXKOUS 일별 환율을 받아 이 사이트에 저장합니다.</li>
-            <li>현재가는 한국은행 값(최근 영업일), 월평균·1년·3년 평균은 FRED 값으로 계산합니다.</li>
+            <li>맨 위 현재가 숫자만 한국은행 값(최근 영업일)이고, 평균·대비·그래프 등 나머지는 모두 FRED 값입니다.</li>
             <li>두 출처는 기준이 조금 다릅니다(서울 매매기준율 vs 뉴욕 정오 환율). 같은 날에도 몇 원 차이가 날 수 있습니다.</li>
           </ol>
         </details>
@@ -204,7 +204,7 @@ ol{margin:6px 0 0;padding-inline-start:20px;font-size:13.5px;color:var(--mute)}
         </details>
       </div>
     </section>
-    <p class="foot">평균과 그래프는 FRED DEXKOUS 일별 환율(뉴욕 정오 기준)로 계산합니다. 월평균은 그달 거래일 값의 평균, 1년·3년 평균은 다 끝난 최근 12·36개월 월평균의 평균, 그래프의 3년 평균선은 각 월 기준 직전 36개월(해당 월 포함) 평균입니다. 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서는 뺍니다. 현재가는 한국은행 ECOS 원/미국달러 매매기준율(최근 영업일)입니다. 출처: 한국은행 경제통계시스템(ECOS), Board of Governors of the Federal Reserve System (US), FRED.</p>
+    <p class="foot">평균과 그래프는 FRED DEXKOUS 일별 환율(뉴욕 정오 기준)로 계산합니다. 월평균은 그달 거래일 값의 평균, 1년·3년 평균은 다 끝난 최근 12·36개월 월평균의 평균, 그래프의 3년 평균선은 각 월 기준 직전 36개월(해당 월 포함) 평균입니다. 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서는 뺍니다. 맨 위 현재가 숫자만 한국은행 ECOS 원/미국달러 매매기준율(최근 영업일)이고, 대비(%·원)와 위치 막대, 그래프 끝 표시는 FRED 최신 일별값으로 계산합니다. 출처: 한국은행 경제통계시스템(ECOS), Board of Governors of the Federal Reserve System (US), FRED.</p>
   </div>
 </div>
 </div>
@@ -265,14 +265,14 @@ function model(){
 }
 
 function render(){
-  const M = model(), {cur,a1,a3} = M, cv = spot.v;
+  const M = model(), {cur,a1,a3} = M, cv = cur.v;   // 비교·계산은 모두 FRED 최신값
   const d1 = cv-a1, d3 = cv-a3, p3 = (cv/a3-1)*100;
   $('curLab').textContent = `현재가 · 한국은행 매매기준율 · ${dL(spot.d)}`;
-  $('kCur').innerHTML = fmt(cv) + '<small>원</small>';
+  $('kCur').innerHTML = fmt(spot.v) + '<small>원</small>';   // 이 숫자만 한국은행
   const pill = $('pill'); pill.className = 'pill ' + (d3>=0?'up':'down');
-  pill.innerHTML = `<b class="num">${d3>=0?'▲':'▼'} ${esc(sgn(p3))}%</b> 3년 평균 대비 ${d3>=0?'높음':'낮음'}`;
+  pill.innerHTML = `<b class="num">${d3>=0?'▲':'▼'} ${esc(sgn(p3))}%</b> 3년 평균 대비 ${d3>=0?'높음':'낮음'} · FRED ${esc(dL(cur.d))} 기준`;
   $('k1').textContent = fmt(a1);
-  $('k1N').textContent = `${ymL(M.last12[0].ym)}–${ymL(M.last12[11].ym)}\n현재가 대비 ${sgn(d1)}원`;
+  $('k1N').textContent = `${ymL(M.last12[0].ym)}–${ymL(M.last12[11].ym)}\nFRED 최신 대비 ${sgn(d1)}원`;
   $('k3').textContent = fmt(a3);
   $('k3N').textContent = `${ymL(M.last36[0].ym)}–${ymL(M.last36[35].ym)}`;
   const kd = $('kDiff'); kd.textContent = sgn(d3) + '원'; kd.className = 'v num ' + (d3>=0?'up':'down');
@@ -284,7 +284,7 @@ function render(){
   $('track').innerHTML =
     `<div class="mk a" style="left:${pct(a1)}"><i></i><span>1년 ${fmt(a1,0)}</span></div>`+
     `<div class="mk a a3" style="left:${pct(a3)}"><i></i><span>3년 ${fmt(a3,0)}</span></div>`+
-    `<div class="mk cur" style="left:${pct(cv)}"><i></i><span>현재 ${fmt(cv,0)}</span></div>`;
+    `<div class="mk cur" style="left:${pct(cv)}"><i></i><span>FRED 최신 ${fmt(cv,0)}</span></div>`;
   $('minL').textContent = `최저 ${fmt(mn0,0)} (${ymL(M.last36[vs.indexOf(mn0)].ym)})`;
   $('maxL').textContent = `최고 ${fmt(mx0,0)} (${ymL(M.last36[vs.indexOf(mx0)].ym)})`;
 
@@ -294,7 +294,7 @@ function render(){
     return `<tr><td class="num">${lab}</td><td class="num">${fmt(r.v)}</td><td class="num">${fmt(r.ma)}</td><td class="num">${df==null?'—':`<span class="d ${df>0?'up':'down'}">${sgn(df)}</span>`}</td><td class="num" style="color:var(--mute)">${r.n}</td></tr>`;
   }).join('');
 
-  $('srcChip').textContent = `현재가 한국은행 ${dL(spot.d)} · 평균 FRED ${dL(cur.d)}`;
+  $('srcChip').textContent = `현재가 한국은행 ${dL(spot.d)} · 나머지 FRED ${dL(cur.d)}`;
   $('status').innerHTML =
     `<dt>현재가 (한국은행 ECOS)</dt><dd class="num">${fmt(spot.v)}원 · ${esc(dL(spot.d))} 매매기준율</dd>`+
     `<dt>평균 계산 데이터</dt><dd>${esc(source)}</dd>`+
@@ -314,7 +314,7 @@ function draw(){
   const narrow = W < 520;
   const m = {l: narrow?40:52, r: narrow?80:138, t: 14, b: 30};
   const iw = W-m.l-m.r, ih = H-m.t-m.b;
-  const cv = spot.v, a3v = M.a3;
+  const cv = M.cur.v, a3v = M.a3;
   const vals = data.flatMap(r=>r.ma==null?[r.v]:[r.v,r.ma]).concat([cv]);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad=(hi-lo)*0.06||10; lo-=pad; hi+=pad;
   const step = niceStep((hi-lo)/(narrow?4:5));
@@ -367,7 +367,7 @@ function draw(){
     const ym2 = (yc+ya)/2, bw = narrow?58:66, bh = narrow?40:44;
     g += `<rect x="${xb+6}" y="${ym2-bh/2}" width="${bw}" height="${bh}" rx="9" fill="var(--paper)" stroke="${col}" stroke-width="1.5"/>`;
     g += `<text x="${xb+6+bw/2}" y="${ym2-3}" text-anchor="middle" font-size="${narrow?13:14.5}" font-weight="800" fill="${col}">${pc>=0?'+':'−'}${fmt(Math.abs(pc))}%</text>`;
-    g += `<text x="${xb+6+bw/2}" y="${ym2+(narrow?12:14)}" text-anchor="middle" font-size="${narrow?10.5:11}" fill="var(--mute)">현재 vs 3년</text>`;
+    g += `<text x="${xb+6+bw/2}" y="${ym2+(narrow?12:14)}" text-anchor="middle" font-size="${narrow?10.5:11}" fill="var(--mute)">최신 vs 3년</text>`;
   }
   g += `<g id="hov" style="display:none"><line id="hl" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3"/><circle id="hc1" r="5" fill="var(--ink)" stroke="var(--paper)" stroke-width="2"/><path id="hb" fill="none" stroke-width="2" stroke-linejoin="round"/><circle id="hc2" r="5" fill="var(--emD)" stroke="var(--paper)" stroke-width="2"/></g>`;
   svg.innerHTML = g;
