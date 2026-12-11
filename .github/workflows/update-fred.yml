@@ -20,13 +20,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update-and-deploy:
+  # 1) 데이터 수집·커밋, 바뀌었을 때만 사이트 묶음 업로드
+  update:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: main   # 다시 실행(Re-run)해도 항상 최신 main 기준으로
 
@@ -93,20 +93,51 @@ jobs:
           PY
 
       - name: 바뀐 데이터 커밋
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          if git diff --cached --quiet; then echo "커밋할 변경 없음"; exit 0; fi
+          if git diff --cached --quiet; then echo "커밋할 변경 없음"; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -m "data: 환율 갱신 $(TZ=Asia/Seoul date +%F\ %H:%M)"
           # 그사이 main이 바뀌었으면 최신으로 맞춘 뒤 올림 (데이터는 이번에 받은 것을 우선)
           git push || { git pull --rebase -X theirs origin main && git push; }
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/configure-pages@v5
+      - name: 배포가 필요한지 결정
+        id: decide
+        run: |
+          # 예약 실행은 데이터가 바뀐 때만 배포 (바뀐 게 없으면 사이트는 그대로 두면 됨)
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "${{ steps.commit.outputs.changed }}" = "true" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; echo "배포함"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; echo "변경 없음 → 배포 건너뜀"
+          fi
 
-      - uses: actions/upload-pages-artifact@v3
+      - if: steps.decide.outputs.deploy == 'true'
+        uses: actions/configure-pages@v6
+
+      - if: steps.decide.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
 
-      - id: deployment
-        uses: actions/deploy-pages@v4
+  # 2) 배포는 별도 작업으로 (업로드가 완전히 끝난 뒤 시작), 일시 오류면 한 번 더 시도
+  deploy:
+    needs: update
+    if: needs.update.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.second.outputs.page_url || steps.first.outputs.page_url }}
+    steps:
+      - id: first
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - if: steps.first.outcome == 'failure'
+        run: sleep 60
+
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
