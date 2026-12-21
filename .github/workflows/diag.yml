@@ -1,0 +1,17 @@
+name: diag
+on:
+  push:
+    branches: [diag-fred]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          u1="https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS&cosd=2013-01-01"
+          for ua in "usdkrw-app/1.0 (GitHub Actions)" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" "curl/8.5.0"; do
+            echo "== UA: $ua"; curl -sS -o /tmp/o -w '%{http_code}\n' -A "$ua" "$u1"; head -c 300 /tmp/o; echo
+          done
+          echo "== no cosd"; curl -sS -o /tmp/o -w '%{http_code}\n' -A "Mozilla/5.0" "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS"; head -c 200 /tmp/o; echo
+          echo "== series page"; curl -sS -o /dev/null -w '%{http_code}\n' -A "Mozilla/5.0" "https://fred.stlouisfed.org/series/DEXKOUS"
+          echo "== api no key"; curl -sS -o /tmp/o -w '%{http_code}\n' "https://api.stlouisfed.org/fred/series/observations?series_id=DEXKOUS&file_type=json"; head -c 200 /tmp/o; echo
+          echo "== dbnomics"; curl -sS -o /tmp/o -w '%{http_code}\n' "https://api.db.nomics.world/v22/series/FED/H10/RXI_N.B.KO?observations=1&format=json" ; head -c 200 /tmp/o; echo
