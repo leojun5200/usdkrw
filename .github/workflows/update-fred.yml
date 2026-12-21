@@ -32,12 +32,34 @@ jobs:
 
       - name: FRED에서 DEXKOUS 받기
         id: dl
+        continue-on-error: true   # FRED가 막혀도 한국은행 수집과 배포는 계속
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           set -euo pipefail
           mkdir -p data
-          curl -fsSL --retry 3 --retry-delay 15 -A "usdkrw-app/1.0 (GitHub Actions)" \
-            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS&cosd=2013-01-01" \
-            -o /tmp/dexkous.csv
+          if [ -n "${FRED_API_KEY:-}" ]; then
+            # FRED 공식 API (무료 키). 2026-12-19부터 fredgraph.csv가 GitHub 서버를 403으로 막아서 추가
+            curl -fsS --retry 3 --retry-delay 15 \
+              "https://api.stlouisfed.org/fred/series/observations?series_id=DEXKOUS&observation_start=2013-01-01&file_type=json&api_key=${FRED_API_KEY}" \
+              -o /tmp/fred.json
+            python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/fred.json'))
+          obs = d.get('observations') or []
+          if not obs:
+              raise SystemExit('FRED API 응답에 값이 없습니다: ' + json.dumps(d)[:300])
+          with open('/tmp/dexkous.csv', 'w') as f:
+              f.write('observation_date,DEXKOUS\n')
+              for o in obs:
+                  v = o['value']
+                  f.write(f"{o['date']},{'' if v == '.' else v}\n")
+          PY
+          else
+            curl -fsSL --retry 3 --retry-delay 15 -A "usdkrw-app/1.0 (GitHub Actions)" \
+              "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS&cosd=2013-01-01" \
+              -o /tmp/dexkous.csv
+          fi
 
           # 내용 확인: 머리글에 DEXKOUS, 유효한 값 800개 이상
           head -1 /tmp/dexkous.csv | grep -qi 'DEXKOUS' || { echo "::error::머리글이 예상과 다릅니다"; exit 1; }
