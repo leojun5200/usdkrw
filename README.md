@@ -53,6 +53,16 @@
 - **1년·3년 평균:** 다 끝난 최근 12·36개월 월평균의 평균
 - **그래프의 3년 평균선:** 각 월 기준 직전 36개월(해당 월 포함)의 평균
 - **진행 중인 달:** 아직 거래일이 다 채워지지 않은 마지막 달은 점선으로 표시하고 평균 계산에서 뺍니다.
-- **현재가:** 가장 최근 일별 값
+- **현재가(맨 위 큰 숫자):** 한국은행 ECOS 원/달러 매매기준율의 가장 최근 영업일 값
+- **그 밖의 모든 값:** FRED DEXKOUS 기준 (평균, 차이, 그래프, 월별 표)
 
-출처: Board of Governors of the Federal Reserve System (US), South Korean Won to U.S. Dollar Spot Exchange Rate [DEXKOUS], FRED, Federal Reserve Bank of St. Louis.
+## 데이터 출처
+
+- Board of Governors of the Federal Reserve System (US), South Korean Won to U.S. Dollar Spot Exchange Rate [DEXKOUS], FRED, Federal Reserve Bank of St. Louis.
+- 한국은행 경제통계시스템(ECOS), 원/미국달러 매매기준율.
+
+`data/` 폴더의 환율 데이터는 위 기관의 자료이며, 아래 라이선스의 대상이 아닙니다. 각 기관의 이용 조건을 따릅니다.
+
+## 라이선스
+
+이 저장소의 코드(`index.html`, `sw.js`, `manifest.webmanifest`, `icons/`, `.github/` 등)는 [MIT 라이선스](LICENSE)로 공개합니다.
